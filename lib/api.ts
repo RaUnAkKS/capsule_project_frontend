@@ -1,4 +1,4 @@
-import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+import axios, { AxiosInstance } from 'axios';
 
 // API Base URL - adjust this to match your Django backend
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
@@ -78,6 +78,7 @@ export interface Capsule {
   creator?: User;
   unlock_type?: 'DATE' | 'EVENT';
   privacy_level?: 'PRIVATE' | 'SHARED' | 'PUBLIC';
+  user_role?: 'OWNER' | 'CONTRIBUTOR' | 'VIEWER' | null;
 }
 
 export interface CapsuleCreate {
@@ -173,6 +174,25 @@ export const memoryAPI = {
     return response.data;
   },
 
+  // Search memories (cursor paginated)
+  search: async (capsuleId: number, searchTerm?: string, cursor?: string | null): Promise<CursorPaginatedResponse<Memory>> => {
+    let url = `/capsules/${capsuleId}/memories/all/`;
+    const params = new URLSearchParams();
+
+    if (searchTerm) {
+      params.append('search', searchTerm);
+    }
+    if (cursor) {
+      params.append('cursor', cursor);
+    }
+
+    const queryString = params.toString();
+    const requestUrl = queryString ? `${url}?${queryString}` : url;
+
+    const response = await apiClient.get(requestUrl);
+    return response.data;
+  },
+
   // Create a new memory
   create: async (capsuleId: number, data: FormData) => {
     const response = await apiClient.post(`/capsules/${capsuleId}/memories/add/`, data, {
@@ -198,8 +218,6 @@ export const recipientAPI = {
     return response.data;
   },
 
-
-
   // List recipients
   list: async (capsuleId: number): Promise<Recipient[]> => {
     const response = await apiClient.get(`/capsules/${capsuleId}/recipients/`);
@@ -210,8 +228,16 @@ export const recipientAPI = {
 // Invite API
 export const inviteAPI = {
   // List all pending invites (notifications)
-  list: async (): Promise<Notification[]> => {
-    const response = await apiClient.get('/capsules/invites/');
+  list: async (cursor?: string | null): Promise<CursorPaginatedResponse<Notification>> => {
+    let url = '/capsules/invites/';
+    const params = new URLSearchParams();
+    if (cursor) {
+      params.append('cursor', cursor);
+    }
+    const queryString = params.toString();
+    const requestUrl = queryString ? `${url}?${queryString}` : url;
+
+    const response = await apiClient.get(requestUrl);
     return response.data;
   },
 
@@ -277,8 +303,28 @@ export const reactionAPI = {
 // Notification API
 export const notificationAPI = {
   // List notifications
-  list: async (): Promise<Notification[]> => {
-    const response = await apiClient.get('/notifications/');
+  list: async (filter?: 'Read' | 'Unread' | 'All', cursor?: string | null): Promise<CursorPaginatedResponse<Notification>> => {
+    let url = '/notifications/';
+    const params = new URLSearchParams();
+    if (filter && filter !== 'All') {
+      params.append('search', filter);
+    }
+    if (cursor) {
+      // The cursor is usually a full URL or a token. If it's a full URL, we can just use it.
+      // But typically we pass parameters. DRF returns a full link for next/previous.
+      // If we are passing the cursor token explicitly:
+      params.append('cursor', cursor);
+    }
+
+    // If cursor is a full URL (from "next"), use it directly? 
+    // Usually frontend state manages "next" URL. 
+    // Let's assume we pass the cursor parameter value, or handle the full URL in the component.
+    // Ideally, for infinite scroll, we call the "next" URL provided by the backend.
+
+    // Simpler approach for this function: accept 'cursor' token.
+    const queryString = params.toString();
+    const requestUrl = queryString ? `${url}?${queryString}` : url;
+    const response = await apiClient.get(requestUrl);
     return response.data;
   },
 
@@ -303,6 +349,12 @@ export const notificationAPI = {
 
 export interface PaginatedResponse<T> {
   count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface CursorPaginatedResponse<T> {
   next: string | null;
   previous: string | null;
   results: T[];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { inviteAPI, Notification } from '@/lib/api';
@@ -11,23 +11,78 @@ function InvitesContent() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [actionLoading, setActionLoading] = useState<number | null>(null);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState(false);
+
     const router = useRouter();
+    const observer = useRef<IntersectionObserver | null>(null);
 
     useEffect(() => {
-        fetchInvites();
+        fetchInitialInvites();
     }, []);
 
-    const fetchInvites = async () => {
+    const fetchInitialInvites = async () => {
         try {
             setLoading(true);
-            const data = await inviteAPI.list();
-            setInvites(data);
+            setNextCursor(null);
+            const data = await inviteAPI.list(null);
+            setInvites(data.results);
+            setNextCursor(data.next);
         } catch (err: any) {
             setError(err.response?.data?.detail || err.message || 'Failed to fetch invites');
         } finally {
             setLoading(false);
         }
     };
+
+    const loadMore = async () => {
+        if (!nextCursor || loadingMore) return;
+
+        try {
+            setLoadingMore(true);
+            const url = new URL(nextCursor);
+            const cursorParam = url.searchParams.get('cursor');
+
+            if (cursorParam) {
+                const data = await inviteAPI.list(cursorParam);
+                setInvites((prev) => [...prev, ...data.results]);
+                setNextCursor(data.next);
+            }
+        } catch (err) {
+            console.error('Error loading more invites:', err);
+        } finally {
+            setLoadingMore(false);
+        }
+    };
+
+    // Intersection Observer Effect
+    useEffect(() => {
+        if (loading || !nextCursor) return;
+
+        const options = {
+            root: null,
+            rootMargin: '20px',
+            threshold: 1.0
+        };
+
+        if (observer.current) observer.current.disconnect();
+
+        observer.current = new IntersectionObserver((entries) => {
+            if (entries[0].isIntersecting && !loadingMore && nextCursor) {
+                loadMore();
+            }
+        }, options);
+
+        const sentinel = document.getElementById('invites-sentinel');
+        if (sentinel) {
+            observer.current.observe(sentinel);
+        }
+
+        return () => {
+            if (observer.current) observer.current.disconnect();
+        };
+    }, [loading, loadingMore, nextCursor, invites]);
+
 
     const handleAccept = async (capsuleId: number, inviteId: number) => {
         try {
@@ -154,6 +209,17 @@ function InvitesContent() {
                                 </div>
                             </div>
                         ))}
+
+                        {/* Sentinel element for infinite scroll */}
+                        {nextCursor && (
+                            <div id="invites-sentinel" className="flex justify-center py-6">
+                                {loadingMore ? (
+                                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-4 border-solid border-current border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]"></div>
+                                ) : (
+                                    <span className="text-gray-400 text-sm">Loading more...</span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

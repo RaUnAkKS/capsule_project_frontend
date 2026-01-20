@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { capsuleAPI, Capsule, Memory, Reaction, reactionAPI } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -25,21 +25,7 @@ function CapsuleDetailContent() {
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchCapsuleDetails();
-  }, [capsuleId]);
-
-  useEffect(() => {
-    fetchMemories();
-  }, [capsuleId, memoryPage]);
-
-  useEffect(() => {
-    if (capsule?.is_unlocked) {
-      fetchReactions();
-    }
-  }, [capsule?.is_unlocked, reactionPage]);
-
-  const fetchCapsuleDetails = async () => {
+  const fetchCapsuleDetails = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -51,20 +37,20 @@ function CapsuleDetailContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [capsuleId]);
 
-  const fetchMemories = async () => {
+  const fetchMemories = useCallback(async () => {
     try {
       const { memoryAPI } = await import('@/lib/api');
       const memoryData = await memoryAPI.list(capsuleId, memoryPage);
       setMemories(memoryData.results);
-      setMemoryTotalPages(Math.ceil(memoryData.count / 5)); // Assuming default page size of 5
+      setMemoryTotalPages(Math.ceil(memoryData.count / 5));
     } catch (err: any) {
       console.error('Error fetching memories:', err);
     }
-  };
+  }, [capsuleId, memoryPage]);
 
-  const fetchReactions = async () => {
+  const fetchReactions = useCallback(async () => {
     try {
       const reactionData = await reactionAPI.list(capsuleId, reactionPage);
       setReactions(reactionData.results);
@@ -72,7 +58,21 @@ function CapsuleDetailContent() {
     } catch (err: any) {
       console.error('Error fetching reactions:', err);
     }
-  };
+  }, [capsuleId, reactionPage]);
+
+  useEffect(() => {
+    fetchCapsuleDetails();
+  }, [fetchCapsuleDetails]);
+
+  useEffect(() => {
+    fetchMemories();
+  }, [fetchMemories]);
+
+  useEffect(() => {
+    if (capsule?.is_unlocked) {
+      fetchReactions();
+    }
+  }, [capsule?.is_unlocked, fetchReactions]);
 
   const handleUnlock = async () => {
     if (!capsule || capsule.unlock_type !== 'EVENT') {
@@ -167,7 +167,7 @@ function CapsuleDetailContent() {
               </p>
             </div>
             <div className="flex items-center space-x-2">
-              {capsule.unlock_type === 'EVENT' && !capsule.is_unlocked && (
+              {capsule.unlock_type === 'EVENT' && !capsule.is_unlocked && capsule.user_role === 'OWNER' && (
                 <button
                   onClick={handleUnlock}
                   disabled={unlocking}
@@ -188,19 +188,23 @@ function CapsuleDetailContent() {
           </div>
 
           <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 flex flex-wrap gap-3">
-            <Link
-              href={`/capsules/${capsuleId}/memories/add`}
-              className="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
-            >
-              + Add Memory
-            </Link>
+            {capsule.user_role !== 'VIEWER' && (
+              <>
+                <Link
+                  href={`/capsules/${capsuleId}/memories/add`}
+                  className="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                >
+                  + Add Memory
+                </Link>
 
-            <Link
-              href={`/capsules/${capsuleId}/recipients/add`}
-              className="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
-            >
-              + Invite Recipient
-            </Link>
+                <Link
+                  href={`/capsules/${capsuleId}/recipients/add`}
+                  className="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
+                >
+                  + Invite Recipient
+                </Link>
+              </>
+            )}
             <Link
               href={`/capsules/${capsuleId}/collaborators`}
               className="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
@@ -257,8 +261,29 @@ function CapsuleDetailContent() {
         </div>
 
         <div className="rounded-lg bg-white shadow dark:bg-gray-800 p-6">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Memories</h2>
-          {memories.length === 0 ? (
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Memories</h2>
+            <div className="flex items-center space-x-2 w-full sm:w-auto">
+              <Link
+                href={`/capsules/${capsuleId}/memories`}
+                className="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
+              >
+                View All Memories
+              </Link>
+            </div>
+          </div>
+          {!capsule.is_unlocked && capsule.user_role === 'VIEWER' ? (
+            <div className="rounded-lg bg-yellow-50 p-4 border border-yellow-200 dark:bg-yellow-900/20 dark:border-yellow-900">
+              <div className="flex">
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-200">Capsule Locked</h3>
+                  <p className="mt-2 text-sm text-yellow-700 dark:text-yellow-300">
+                    You can only view memories when the capsule is unlocked.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : memories.length === 0 ? (
             <p className="text-gray-500 dark:text-gray-400">No memories added yet.</p>
           ) : (
             <div className="space-y-4">

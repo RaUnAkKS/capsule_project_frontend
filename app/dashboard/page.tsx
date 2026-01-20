@@ -15,16 +15,17 @@ function DashboardContent() {
 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [filter, setFilter] = useState('All');
 
   useEffect(() => {
-    fetchCapsules(page);
-  }, [page]);
+    fetchCapsules(page, filter);
+  }, [page, filter]);
 
-  const fetchCapsules = async (currentPage: number) => {
+  const fetchCapsules = async (currentPage: number, currentFilter: string) => {
     try {
       setLoading(true);
       setError(null);
-      const data = await capsuleAPI.list(currentPage);
+      const data = await capsuleAPI.list(currentPage, currentFilter);
       setCapsules(data.results);
       setTotalPages(Math.ceil(data.count / 5)); // Assuming default page size of 5
     } catch (err: any) {
@@ -33,6 +34,11 @@ function DashboardContent() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setFilter(e.target.value);
+    setPage(1); // Reset to page 1 on filter change
   };
 
   const handlePageChange = (newPage: number) => {
@@ -56,8 +62,8 @@ function DashboardContent() {
     return (
       <span
         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${isUnlocked
-            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+          : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
           }`}
       >
         {isUnlocked ? 'Unlocked' : 'Locked'}
@@ -84,7 +90,7 @@ function DashboardContent() {
             <h3 className="text-sm font-medium text-red-800 dark:text-red-200">Error</h3>
             <p className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>
             <button
-              onClick={() => fetchCapsules(page)}
+              onClick={() => fetchCapsules(page, filter)}
               className="mt-4 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
             >
               Retry
@@ -111,6 +117,22 @@ function DashboardContent() {
           >
             Create Capsule
           </Link>
+        </div>
+
+        <div className="mb-6 flex justify-end">
+          <div className="flex items-center space-x-2">
+            <label htmlFor="status-filter" className="text-sm font-medium text-gray-700 dark:text-gray-300">Filter:</label>
+            <select
+              id="status-filter"
+              value={filter}
+              onChange={handleFilterChange}
+              className="block w-40 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-800 dark:border-gray-600 dark:text-gray-300"
+            >
+              <option value="All">All Capsules</option>
+              <option value="Locked">Locked</option>
+              <option value="Unlocked">Unlocked</option>
+            </select>
+          </div>
         </div>
 
         {capsules.length === 0 ? (
@@ -258,7 +280,7 @@ function DashboardContent() {
           </div>
         </div>
       </div>
-    </div>
+    </div >
   );
 }
 
