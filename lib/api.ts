@@ -142,8 +142,12 @@ export const capsuleAPI = {
   },
 
   // List all capsules for the authenticated user
-  list: async (page = 1): Promise<PaginatedResponse<Capsule>> => {
-    const response = await apiClient.get(`/capsules/list/?page=${page}`);
+  list: async (page = 1, filter?: string): Promise<PaginatedResponse<Capsule>> => {
+    let url = `/capsules/list/?page=${page}`;
+    if (filter && filter !== 'All') {
+      url += `&search=${filter}`;
+    }
+    const response = await apiClient.get(url);
     return response.data;
   },
 
